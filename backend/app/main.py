@@ -7,7 +7,7 @@ settings/overrides, and avoids import-time side effects.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import health
+from app.api.routes import bookings, events, health, reservations, seats
 from app.core.config import get_settings
 
 
@@ -30,9 +30,12 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router, prefix="/api/v1")
+    app.include_router(events.router, prefix="/api/v1")
+    app.include_router(seats.router, prefix="/api/v1")
+    app.include_router(reservations.router, prefix="/api/v1")
+    app.include_router(bookings.router, prefix="/api/v1")
 
-    # Phase 3+ will add: events, venues, seats, reservations, bookings,
-    # and the websocket router under app.api.routes / app.api.ws.
+    # Phase 4 will add the websocket router under app.api.ws.
 
     return app
 

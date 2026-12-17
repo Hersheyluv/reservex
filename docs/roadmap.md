@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of this document: **Phase 1 and Phase 2 complete.**
+Status as of this document: **Phase 1, Phase 2, and Phase 3 complete.**
 
 ## Phase 1 — Repository & environment setup (done)
 
@@ -30,28 +30,41 @@ Status as of this document: **Phase 1 and Phase 2 complete.**
   alternatives, with crash-recovery walk-through.
 - `docs/reference-repos.md`: credible OSS repos studied.
 
-## Phase 3 — Core backend booking logic + tests
+## Phase 3 — Core backend booking logic + tests (done)
 
-Milestones:
-- Implement `app/services/reservation_service.py`:
-  `create_reservation()` with sorted-seat-id locking (per
-  `database-schema.md`), `extend/cancel` paths.
-- Implement `app/services/checkout_service.py`: idempotency-key lookup,
-  seat -> booking transition, `payment_simulations` write.
-- Implement `app/schemas/*` Pydantic request/response models for
-  events, seats, reservations, bookings.
-- Implement `app/api/routes/{events,seats,reservations,bookings}.py`.
-- Seed script / fixtures to create a sample venue + event + seat map for
-  manual testing.
-- `tests/test_concurrent_reservations.py`: spin up N concurrent asyncio
-  tasks (or real concurrent DB sessions) racing for the same seat;
-  assert exactly one wins.
-- `tests/test_idempotent_checkout.py`: duplicate requests with the same
-  idempotency key return the same booking, never create two.
-- `tests/test_reservation_expiry.py`: fast-forward via a manipulated
-  `expires_at`, run the expiry service function directly, assert seat
-  state and reservation status transitions.
-- Target: >80% coverage on `app/services`.
+- `app/services/reservation_service.py`: `create_reservation()` with
+  sorted-seat-id locking + `SELECT ... FOR UPDATE` (per
+  `database-schema.md`), `extend_reservation()`, `cancel_reservation()`,
+  `get_reservation()`.
+- `app/services/checkout_service.py`: idempotency-key lookup (checked
+  both up front and via the `uq_bookings_idempotency_key` unique
+  constraint for true concurrent retries), seat -> booking transition,
+  `payment_simulations` write, all atomic with the reservation ->
+  booking state change.
+- `app/workers/expiry_worker.py`: real `SELECT ... FOR UPDATE SKIP
+  LOCKED` polling sweep (`run_expiry_sweep()`, independently testable)
+  plus the long-running `main()` loop.
+- `app/schemas/*`: Pydantic v2 request/response models for events,
+  seats, reservations, bookings.
+- `app/api/routes/{events,seats,reservations,bookings}.py`: real FastAPI
+  routes wired to the services above, with 404/409/422 mapped from
+  service-layer exceptions (`app/services/exceptions.py`) via
+  `app/api/deps.py`.
+- `backend/scripts/seed.py`: creates a sample venue + event + 20-seat
+  map + demo user for manual testing (verified against a real local
+  Postgres 16 instance, including a full reservation -> checkout ->
+  duplicate-checkout -> 409-on-booked-seat flow over real HTTP).
+- Tests, run against a **real local PostgreSQL 16 instance** (not
+  SQLite — see `backend/tests/README.md` for why):
+  `test_concurrent_reservations.py` (N concurrent sessions racing for
+  one seat; exactly one wins; opposite-order multi-seat lock ordering
+  doesn't deadlock), `test_idempotent_checkout.py` (concurrent +
+  sequential duplicate idempotency keys produce exactly one booking),
+  `test_reservation_expiry.py` (expiry sweep run directly against a
+  manipulated `expires_at`; never touches a converted reservation),
+  `test_reservation_service_edges.py` (not-found/conflict/validation
+  paths). 21 tests passing; 92% coverage on `app/services` (target was
+  >80%).
 
 ## Phase 4 — Real-time layer
 
