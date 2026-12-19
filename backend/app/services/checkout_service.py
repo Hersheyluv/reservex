@@ -21,6 +21,7 @@ from app.models.booking import Booking, BookingSeat, BookingStatus
 from app.models.payment_simulation import PaymentSimulation, PaymentSimulationStatus
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.seat import Seat, SeatStatus
+from app.services import broadcast_service
 from app.services.exceptions import ConflictError, NotFoundError
 
 _BOOKING_LOAD_OPTIONS = (
@@ -167,6 +168,15 @@ async def checkout(
         )
 
         await db.commit()
+
+        new_seat_status = (
+            SeatStatus.BOOKED if booking_status == BookingStatus.CONFIRMED else SeatStatus.AVAILABLE
+        )
+        await broadcast_service.publish_seat_updates(
+            event_id=reservation.event_id,
+            seat_ids=[seat.id for seat in seats],
+            status=new_seat_status.value,
+        )
     except IntegrityError:
         # Lost the race on uq_bookings_idempotency_key (or uq_booking_seats_seat_id):
         # another concurrent request with the same key committed first.

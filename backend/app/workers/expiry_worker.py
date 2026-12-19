@@ -24,6 +24,7 @@ from app.core.config import get_settings
 from app.db.session import AsyncSessionLocal
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.seat import Seat, SeatStatus
+from app.services import broadcast_service
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("reservex.worker")
@@ -38,6 +39,7 @@ async def run_expiry_sweep(db: AsyncSession, *, batch_size: int | None = None) -
     now = datetime.now(UTC)
 
     expired_ids: list = []
+    released_by_event: dict = {}
     async with db.begin():
         result = await db.execute(
             select(Reservation)
@@ -63,6 +65,17 @@ async def run_expiry_sweep(db: AsyncSession, *, batch_size: int | None = None) -
 
             reservation.status = ReservationStatus.EXPIRED
             expired_ids.append(reservation.id)
+            released_by_event.setdefault(reservation.event_id, []).extend(
+                seat.id for seat in seats
+            )
+
+    # Published only after the transaction above has committed -- a
+    # worker crash between commit and publish just means one stale seat
+    # map until the next poll/reconnect (see docs/sequence-diagrams.md).
+    for event_id, seat_ids in released_by_event.items():
+        await broadcast_service.publish_seat_updates(
+            event_id=event_id, seat_ids=seat_ids, status=SeatStatus.AVAILABLE.value
+        )
 
     return expired_ids
 

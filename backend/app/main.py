@@ -4,11 +4,32 @@ Keeping app construction inside `create_app()` (rather than at module
 scope) makes the app trivially importable in tests with different
 settings/overrides, and avoids import-time side effects.
 """
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import bookings, events, health, reservations, seats
+from app.api.ws import seat_updates
+from app.api.ws.subscriber import run_subscriber
 from app.core.config import get_settings
+
+logger = logging.getLogger("reservex.main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    subscriber_task = asyncio.create_task(run_subscriber())
+    try:
+        yield
+    finally:
+        subscriber_task.cancel()
+        try:
+            await subscriber_task
+        except asyncio.CancelledError:
+            pass
 
 
 def create_app() -> FastAPI:
@@ -19,6 +40,7 @@ def create_app() -> FastAPI:
         description="Concurrency-safe event booking platform.",
         version="0.1.0",
         debug=settings.debug,
+        lifespan=lifespan,
     )
 
     app.add_middleware(
@@ -34,8 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(seats.router, prefix="/api/v1")
     app.include_router(reservations.router, prefix="/api/v1")
     app.include_router(bookings.router, prefix="/api/v1")
-
-    # Phase 4 will add the websocket router under app.api.ws.
+    app.include_router(seat_updates.router)
 
     return app
 

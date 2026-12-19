@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.models.event import Event
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.seat import Seat, SeatStatus
+from app.services import broadcast_service
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 
 settings = get_settings()
@@ -85,6 +86,15 @@ async def create_reservation(
             seat.version += 1
 
         reservation_id = reservation.id
+        locked_seat_ids = [seat.id for seat in seats]
+
+    # Published only after the transaction above has committed -- see
+    # docs/sequence-diagrams.md ("Real-time broadcast of seat-state change").
+    await broadcast_service.publish_seat_updates(
+        event_id=event_id,
+        seat_ids=locked_seat_ids,
+        status=SeatStatus.TEMPORARILY_RESERVED.value,
+    )
 
     return await get_reservation(db, reservation_id)
 
@@ -138,6 +148,12 @@ async def cancel_reservation(db: AsyncSession, *, reservation_id: uuid.UUID) -> 
             seat.version += 1
 
         reservation.status = ReservationStatus.EXPIRED
+        event_id = reservation.event_id
+        released_seat_ids = [seat.id for seat in seats]
+
+    await broadcast_service.publish_seat_updates(
+        event_id=event_id, seat_ids=released_seat_ids, status=SeatStatus.AVAILABLE.value
+    )
 
     return reservation
 
