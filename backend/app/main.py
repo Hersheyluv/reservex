@@ -11,11 +11,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import bookings, events, health, reservations, seats, users
+from app.api.routes import bookings, events, health, metrics, reservations, seats, users
 from app.api.ws import seat_updates
 from app.api.ws.subscriber import run_subscriber
 from app.core.config import get_settings
+from app.core.logging import setup_logging
+from app.core.request_logging import RequestLoggingMiddleware
 
+setup_logging()
 logger = logging.getLogger("reservex.main")
 
 
@@ -50,6 +53,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RequestLoggingMiddleware)
 
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(events.router, prefix="/api/v1")
@@ -57,6 +61,7 @@ def create_app() -> FastAPI:
     app.include_router(reservations.router, prefix="/api/v1")
     app.include_router(bookings.router, prefix="/api/v1")
     app.include_router(users.router, prefix="/api/v1")
+    app.include_router(metrics.router, prefix="/api/v1")
     app.include_router(seat_updates.router)
 
     return app

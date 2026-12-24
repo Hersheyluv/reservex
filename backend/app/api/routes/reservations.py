@@ -33,7 +33,8 @@ async def create_reservation(
             event_id=payload.event_id,
             user_id=payload.user_id,
             seat_ids=payload.seat_ids,
-        )
+        ),
+        metric_name="reservation_create",
     )
     return _to_read(reservation)
 

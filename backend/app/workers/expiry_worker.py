@@ -20,13 +20,14 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import metrics
 from app.core.config import get_settings
+from app.core.logging import setup_logging
 from app.db.session import AsyncSessionLocal
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.seat import Seat, SeatStatus
 from app.services import broadcast_service
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("reservex.worker")
 
 settings = get_settings()
@@ -81,14 +82,20 @@ async def run_expiry_sweep(db: AsyncSession, *, batch_size: int | None = None) -
 
 
 async def main() -> None:
+    setup_logging()
     logger.info("ReserveX expiry worker starting")
     while True:
         try:
             async with AsyncSessionLocal() as session:
                 expired_ids = await run_expiry_sweep(session)
             if expired_ids:
-                logger.info("expired %d reservation(s): %s", len(expired_ids), expired_ids)
+                metrics.increment("expiry_worker.expired", len(expired_ids))
+                logger.info(
+                    "expired reservation(s)",
+                    extra={"count": len(expired_ids), "reservation_ids": [str(r) for r in expired_ids]},
+                )
         except Exception:  # noqa: BLE001 - worker must keep running across transient DB errors
+            metrics.increment("expiry_worker.sweep_errors")
             logger.exception("expiry sweep failed; will retry next tick")
         await asyncio.sleep(settings.expiry_worker_poll_interval_seconds)
 

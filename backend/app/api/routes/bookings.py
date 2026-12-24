@@ -44,7 +44,8 @@ async def checkout(payload: CheckoutRequest, db: AsyncSession = Depends(get_db))
             reservation_id=payload.reservation_id,
             user_id=payload.user_id,
             idempotency_key=payload.idempotency_key,
-        )
+        ),
+        metric_name="checkout",
     )
     return _to_read(booking)
 

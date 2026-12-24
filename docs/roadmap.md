@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of this document: **Phase 1 through Phase 6 complete.**
+Status as of this document: **Phase 1 through Phase 6 complete; Phase 7 partially done (see below).**
 
 ## Phase 1 — Repository & environment setup (done)
 
@@ -158,16 +158,34 @@ Milestones:
   the point where requests start actually failing, outbox-loss-rate
   under Redis load, and expiry-worker tuning under load).
 
-## Phase 7 — Polish, docs, deploy
+## Phase 7 — Polish, docs, deploy (partial)
 
-Milestones:
-- Structured logging + request IDs across API and worker.
-- Basic observability: `/metrics` endpoint or similar, dashboards for
-  booking success/conflict rates.
-- Deploy a live demo (e.g. a small VM or PaaS) with seed data, link in
-  README.
-- Record a short demo video/GIF of the concurrent-booking behavior for
-  the README/resume.
-- Final pass on docs for interview-readiness: be able to explain, from
-  memory, every decision in `docs/architecture.md` and
-  `docs/sequence-diagrams.md`.
+Done:
+- **Structured logging + request IDs**, API and worker:
+  `app/core/logging.py` (JSON formatter, a `request_id` contextvar),
+  `app/core/request_logging.py` (ASGI middleware: assigns/propagates
+  `X-Request-ID`, logs one JSON line per request with method, path,
+  status, duration_ms). The expiry worker uses the same JSON formatter
+  and logs its own structured lines (reservations expired per sweep,
+  sweep errors). Verified live against the running `uvicorn` process:
+  real JSON log lines with matching `request_id` values and a real
+  `X-Request-ID` response header.
+- **`/metrics` endpoint**: `app/core/metrics.py` (minimal in-process
+  counters, deliberately not a full Prometheus client given this is the
+  first thing to drop if short on time) wired into `run_service`
+  (`app/api/deps.py`) for the reservation-create and checkout routes,
+  giving `reservation_create.{success,conflict,...}` and
+  `checkout.{success,conflict,...}` counts at `GET /api/v1/metrics`.
+  Verified live: reserving + checking out a seat, then trying to
+  reserve the same seat again, produced
+  `{"reservation_create.success":1,"checkout.success":1,"reservation_create.conflict":1}`.
+  Known limitation: the API and the expiry worker are separate
+  processes with separate in-memory counters, so the worker's
+  `expiry_worker.*` counters aren't visible on the API's `/metrics` --
+  fine for this dev/demo-grade version, but a real deployment would
+  need a shared backend (Prometheus pushgateway, Redis, etc.).
+
+Not done (out of scope for this time-boxed pass):
+- Deploying a live demo.
+- A demo video/GIF for the README/resume.
+- The final interview-readiness docs pass.
