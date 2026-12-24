@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import bookings, events, health, reservations, seats
+from app.api.routes import bookings, events, health, reservations, seats, users
 from app.api.ws import seat_updates
 from app.api.ws.subscriber import run_subscriber
 from app.core.config import get_settings
@@ -56,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(seats.router, prefix="/api/v1")
     app.include_router(reservations.router, prefix="/api/v1")
     app.include_router(bookings.router, prefix="/api/v1")
+    app.include_router(users.router, prefix="/api/v1")
     app.include_router(seat_updates.router)
 
     return app

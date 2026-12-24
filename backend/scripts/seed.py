@@ -77,21 +77,30 @@ async def seed() -> None:
                     )
             db.add_all(seats)
 
-            demo_user = (
-                await db.execute(select(User).where(User.email == "demo@reservex.test"))
-            ).scalar_one_or_none()
-            if demo_user is None:
-                demo_user = User(
-                    email="demo@reservex.test",
-                    hashed_password="not-a-real-hash",
-                    full_name="Demo User",
-                )
-                db.add(demo_user)
-                await db.flush()
+            demo_users = []
+            for email, full_name in [
+                ("demo@reservex.test", "Demo User"),
+                ("alex@reservex.test", "Alex Rivera"),
+                ("priya@reservex.test", "Priya Nair"),
+            ]:
+                user = (
+                    await db.execute(select(User).where(User.email == email))
+                ).scalar_one_or_none()
+                if user is None:
+                    user = User(
+                        email=email,
+                        hashed_password="not-a-real-hash",
+                        full_name=full_name,
+                    )
+                    db.add(user)
+                    await db.flush()
+                demo_users.append(user)
+            demo_user = demo_users[0]
 
         print(f"venue_id={venue.id}")
         print(f"event_id={event.id}")
         print(f"user_id={demo_user.id}")
+        print(f"user_ids={[str(u.id) for u in demo_users]}")
         print(f"seat_ids={[str(s.id) for s in seats]}")
 
 

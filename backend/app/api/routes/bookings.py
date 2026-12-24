@@ -17,6 +17,25 @@ def _to_read(booking: Booking) -> BookingRead:
     return BookingRead.model_validate(booking)
 
 
+@router.get("", response_model=list[BookingRead])
+async def list_bookings(
+    user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[BookingRead]:
+    """List bookings for a single user (My Bookings page).
+
+    Scoped by a required `user_id` query param rather than returning
+    every booking -- there's no auth layer yet (deferred, see
+    docs/roadmap.md Phase 5), so this is the only access control we have.
+    """
+    result = await db.execute(
+        select(Booking)
+        .where(Booking.user_id == user_id)
+        .options(selectinload(Booking.booking_seats), selectinload(Booking.payment_simulation))
+        .order_by(Booking.created_at.desc())
+    )
+    return [_to_read(b) for b in result.scalars().all()]
+
+
 @router.post("/checkout", response_model=BookingRead, status_code=201)
 async def checkout(payload: CheckoutRequest, db: AsyncSession = Depends(get_db)) -> BookingRead:
     booking = await run_service(

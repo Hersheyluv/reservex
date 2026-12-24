@@ -5,17 +5,47 @@ import SeatSelectionPage from "./pages/SeatSelectionPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import BookingConfirmationPage from "./pages/BookingConfirmationPage";
 import MyBookingsPage from "./pages/MyBookingsPage";
+import { useCurrentUser } from "./context/CurrentUserContext";
+
+function UserSelector() {
+  const { users, currentUserId, setCurrentUserId, loading, error } = useCurrentUser();
+
+  if (loading) return <span>loading users...</span>;
+  if (error) return <span>couldn&apos;t load users: {error}</span>;
+
+  return (
+    <label>
+      Acting as:{" "}
+      <select
+        value={currentUserId ?? ""}
+        onChange={(e) => setCurrentUserId(e.target.value)}
+      >
+        {users.map((user) => (
+          <option key={user.id} value={user.id}>
+            {user.full_name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /**
- * Route map (placeholders until Phase 5). Mirrors the core flow:
- * discover event -> view details -> pick seats -> checkout (countdown)
- * -> confirmation -> my bookings.
+ * Route map, mirroring the core flow: discover event -> view details
+ * -> pick seats -> checkout (countdown) -> confirmation -> my bookings.
+ *
+ * Auth/JWT is deferred (see docs/roadmap.md Phase 5); `UserSelector`
+ * stands in for a login flow so the booking flow can be exercised
+ * end-to-end as different users.
  */
 export default function App() {
   return (
     <div>
-      <nav>
-        <Link to="/">Events</Link> | <Link to="/my-bookings">My Bookings</Link>
+      <nav style={{ display: "flex", justifyContent: "space-between", padding: "0.75rem 1rem" }}>
+        <div>
+          <Link to="/">Events</Link> | <Link to="/my-bookings">My Bookings</Link>
+        </div>
+        <UserSelector />
       </nav>
       <Routes>
         <Route path="/" element={<LandingPage />} />

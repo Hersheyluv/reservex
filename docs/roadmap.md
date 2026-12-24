@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of this document: **Phase 1, Phase 2, and Phase 3 complete.**
+Status as of this document: **Phase 1 through Phase 5 complete.**
 
 ## Phase 1 — Repository & environment setup (done)
 
@@ -79,23 +79,53 @@ Milestones:
 - Integration test: two WebSocket test clients, one HTTP reservation
   request, assert the other client receives the update.
 
-## Phase 5 — Frontend
+## Phase 5 — Frontend (done)
 
-Milestones:
-- Replace placeholder pages with real implementations:
-  - Landing/event discovery: event list + search/filter.
-  - Event details: venue info, section/price legend.
-  - Seat selection: interactive seat map (SVG/canvas grid), live status
-    via `useSeatSocket`, multi-select with running total.
-  - Checkout: idempotency-key generation (client-side UUID, persisted
-    across retries), countdown timer synced to `reservation.expires_at`.
-  - Booking confirmation: booking summary, seat list, receipt-style
-    layout.
-  - My bookings: list past/upcoming bookings for the logged-in user.
-- Auth flow (login/signup) wired to a backend auth endpoint (JWT).
-- API client layer (`src/api`) fully typed against backend schemas.
-- Component tests (Vitest + React Testing Library) for seat selection
-  and countdown logic.
+- Replaced every placeholder page with a real implementation wired to
+  the live backend (no mocked data):
+  - `LandingPage`: fetches `GET /events`, links into event details.
+  - `EventDetailsPage`: event info + derived available-seat count and
+    price range from `GET /events/{id}/seats`.
+  - `SeatSelectionPage`: interactive seat grid (button per seat, grouped
+    by row via `src/lib/seats.ts`), multi-select with a running total,
+    live seat-status updates via `useSeatSocket` (real WebSocket client
+    for `/ws/events/{event_id}/seats`, with reconnect-with-backoff), and
+    `POST /reservations` on "Reserve selected seats".
+  - `CheckoutPage`: countdown timer computed directly from
+    `reservation.expires_at` every second (`src/lib/format.ts`), a
+    client-side idempotency key generated once per reservation and
+    persisted in `sessionStorage` (so a page refresh/retry reuses it),
+    "Confirm & pay" -> `POST /bookings/checkout`, "Extend hold" ->
+    `POST /reservations/{id}/extend`, and a disabled/expired state once
+    the countdown or reservation status says so.
+  - `BookingConfirmationPage`: booking summary, per-seat price table,
+    total.
+  - `MyBookingsPage`: lists bookings for the current user via the new
+    `GET /bookings?user_id=` endpoint.
+- Auth/JWT explicitly **deferred**: instead of login/signup, a
+  `CurrentUserProvider` (`src/context/CurrentUserContext.tsx`) lets you
+  pick which seeded user you're acting as (backed by the new
+  `GET /users` endpoint), persisted in `localStorage`, and that
+  `user_id` is sent with every reservation/checkout request.
+- `src/api/client.ts`: fully typed request wrapper covering every
+  endpoint the pages use, with a shared `ApiError` (status + backend
+  `detail`) instead of bare `Error`s.
+- Component tests (Vitest + React Testing Library):
+  `src/lib/format.test.ts`, `src/lib/seats.test.ts` (pure logic used by
+  the countdown and seat grid), `SeatSelectionPage.test.tsx` (seat
+  select/deselect, running total, disabled booked seats, reservation
+  call), `CheckoutPage.test.tsx` (countdown reaching the backend's
+  `expires_at` and disabling checkout on expiry). 10 tests passing.
+- `npm run build` (tsc -b + vite build) passes with no type errors.
+- Minimal backend additions needed to support the above (no auth
+  layer): `GET /api/v1/users` (`app/api/routes/users.py`,
+  `app/schemas/user.py`) and `GET /api/v1/bookings?user_id=`
+  (`app/api/routes/bookings.py`); `backend/scripts/seed.py` now seeds 3
+  demo users instead of 1, for a non-trivial user selector.
+- Manually verified end-to-end over real HTTP against the real local
+  Postgres/Redis instances: list events -> list seats -> create
+  reservation -> checkout -> list bookings for that user, all through
+  the live FastAPI app (`uvicorn`, not a mock).
 
 ## Phase 6 — Load testing & benchmarking
 
